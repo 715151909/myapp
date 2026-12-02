@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>扫码挪车</title>
+<style>
+  * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+         background:#f5f6f8; min-height:100vh; display:flex; align-items:center; justify-content:center; padding:16px; }
+  .card { background:#fff; border-radius:16px; box-shadow:0 4px 24px rgba(0,0,0,.08);
+          width:100%; max-width:420px; padding:28px 20px; text-align:center; }
+  .label { color:#8a8f99; font-size:13px; margin-bottom:8px; }
+  .plate { font-size:34px; font-weight:700; letter-spacing:4px; color:#1f2329;
+           font-family:ui-monospace,Menlo,Consolas,monospace; }
+  .note { margin-top:12px; color:#555; font-size:15px; line-height:1.6; min-height:22px; }
+  .actions { margin-top:22px; display:flex; flex-direction:column; gap:12px; }
+  .btn { display:block; height:52px; line-height:52px; border-radius:26px;
+         text-decoration:none; font-size:18px; font-weight:600; }
+  .btn.call { background:#1677ff; color:#fff; }
+  .btn.sms  { background:#fff; color:#1677ff; border:1.5px solid #1677ff; }
+  .btn:active { opacity:.8; }
+  .btn.dead { opacity:.35; pointer-events:none; }
+  .wx { margin-top:24px; border-top:1px dashed #e5e6eb; padding-top:16px; }
+  .wx img { width:160px; height:160px; margin-top:8px; }
+  .wx p { font-size:13px; color:#8a8f99; }
+  .hint { margin-top:16px; font-size:13px; color:#f5222d; line-height:1.6; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="label">请车主挪车 · 车牌</div>
+  <div class="plate" id="plate">—</div>
+  <div class="note" id="note"></div>
+  <div class="actions">
+    <a class="btn call dead" id="call">一键呼叫车主</a>
+    <a class="btn sms dead"  id="sms">发送短信提醒</a>
+  </div>
+  <div class="wx" id="wxbox" hidden>
+    <div class="label">或长按识别，微信通知车主</div>
+    <img id="wximg" alt="小程序码">
+  </div>
+  <div class="hint" id="hint"></div>
+</div>
+<script>
+(async () => {
+  const $ = id => document.getElementById(id);
+  const hint = t => { $('hint').textContent = t; };
+
+  if (!window.isSecureContext || !crypto.subtle) { hint('请通过 HTTPS 链接访问本页面'); return; }
+
+  const q = new URLSearchParams(location.hash.slice(1));
+  const plate = (q.get('b') || '').toUpperCase();
+  if (plate) $('plate').textContent = plate;
+
+  // 可选：小程序码图片（明文传输，不含敏感信息）
+  const wx = q.get('wx');
+  if (wx && /^https:\/\//.test(wx)) { $('wximg').src = wx; $('wxbox').hidden = false; }
+
+  const d = q.get('d'), k = q.get('k');
+  if (!d || !k) { hint('二维码链接不完整，请核对车窗上的二维码'); return; }
+
+  const b64u = s => {
+    s = s.replace(/-/g, '+').replace(/_/g, '/');
+    while (s.length % 4) s += '=';
+    const bin = atob(s), u = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    return u;
+  };
+
+  try {
+    const key = await crypto.subtle.importKey('raw', b64u(k), { name:'AES-GCM' }, false, ['decrypt']);
+    const raw = b64u(d);                                   // 前12字节是 IV
+    const pt  = await crypto.subtle.decrypt({ name:'AES-GCM', iv: raw.slice(0,12) }, key, raw.slice(12));
+    const info = JSON.parse(new TextDecoder().decode(pt));  // { phone, note }
+
+    const phone = String(info.phone || '').replace(/\D/g, '');
+    if (!/^1\d{10}$/.test(phone)) throw new Error('bad phone');
+
+    $('call').href = 'tel:+86' + phone;
+    const ios = /iPhone|iPad|iOS/.test(navigator.userAgent);
+    $('sms').href = 'sms:' + phone + (ios ? '&' : '?') + 'body=' +
+      encodeURIComponent('您的车（' + plate + '）影响了通行，请尽快挪车，谢谢！');
+    $('note').textContent = info.note || '';
+    $('call').classList.remove('dead');
+    $('sms').classList.remove('dead');
+  } catch (e) {
+    hint('二维码已失效或被损坏，请通过其他方式联系车主');
+  }
+})();
+</script>
+</body>
+</html>
