@@ -83,7 +83,7 @@
     const phone = String(info.phone || '').replace(/\D/g, '');
     if (!/^1\d{10}$/.test(phone)) throw new Error('bad phone');
 
-    $('call').href = 'tel:+86' + phone;
+    $('call').href = 'tel:' + phone;
     const ios = /iPhone|iPad|iOS/.test(navigator.userAgent);
     $('sms').href = 'sms:' + phone + (ios ? '&' : '?') + 'body=' +
       encodeURIComponent('您的车（' + plate + '）影响了通行，请尽快挪车，谢谢！');
