@@ -21,6 +21,10 @@
   .btn.sms  { background:#fff; color:#1677ff; border:1.5px solid #1677ff; }
   .btn:active { opacity:.8; }
   .btn.dead { opacity:.35; pointer-events:none; }
+  .btn.push { background:#07c160; color:#fff; border:none; width:100%;
+              font-family:inherit; cursor:pointer; -webkit-appearance:none; appearance:none; }
+  .btn[hidden] { display:none; }
+  .hint.ok { color:#07c160; }
   .wx { margin-top:24px; border-top:1px dashed #e5e6eb; padding-top:16px; }
   .wx img { width:160px; height:160px; margin-top:8px; }
   .wx p { font-size:13px; color:#8a8f99; }
@@ -35,6 +39,7 @@
   <div class="actions">
     <a class="btn call dead" id="call">一键呼叫车主</a>
     <a class="btn sms dead"  id="sms">发送短信提醒</a>
+    <button class="btn push" id="push" hidden>微信通知车主</button>
   </div>
   <div class="wx" id="wxbox" hidden>
     <div class="label">或长按识别，微信通知车主</div>
@@ -45,7 +50,8 @@
 <script>
 (async () => {
   const $ = id => document.getElementById(id);
-  const hint = t => { $('hint').textContent = t; };
+  const hint = (t, c) => { const el = $('hint'); el.textContent = t;
+                           el.className = 'hint' + (c ? ' ' + c : ''); };
 
   if (!window.isSecureContext || !crypto.subtle) { hint('请通过 HTTPS 链接访问本页面'); return; }
 
@@ -72,7 +78,7 @@
     const key = await crypto.subtle.importKey('raw', b64u(k), { name:'AES-GCM' }, false, ['decrypt']);
     const raw = b64u(d);                                   // 前12字节是 IV
     const pt  = await crypto.subtle.decrypt({ name:'AES-GCM', iv: raw.slice(0,12) }, key, raw.slice(12));
-    const info = JSON.parse(new TextDecoder().decode(pt));  // { phone, note }
+    const info = JSON.parse(new TextDecoder().decode(pt));  // { phone, note, sk }
 
     const phone = String(info.phone || '').replace(/\D/g, '');
     if (!/^1\d{10}$/.test(phone)) throw new Error('bad phone');
@@ -84,6 +90,25 @@
     $('note').textContent = info.note || '';
     $('call').classList.remove('dead');
     $('sms').classList.remove('dead');
+
+    // Server酱微信通知：sk 存于加密载荷，有效才显示绿按钮
+    const sk = String(info.sk || '');
+    if (/^[A-Za-z0-9]{6,64}$/.test(sk)) {
+      const push = $('push');
+      push.hidden = false;
+      push.onclick = () => {
+        const qp = new URLSearchParams({
+          title: '挪车提醒 ' + plate,                    // ≤32字
+          desp:  plate + '\n\n有人扫码请求您挪车 ' +
+                 new Date().toTimeString().slice(0, 5),  // Markdown：两个回车=换行
+          short: plate + ' 请求挪车',                    // 卡片摘要 ≤64字
+          noip:  '1',                                   // 隐藏调用IP
+          t:     String(Date.now())                     // 防缓存
+        });
+        new Image().src = 'https://sctapi.ftqq.com/' + sk + '.send?' + qp;
+        hint('✅ 已发送微信提醒（服务号异步推送，几秒内到达）', 'ok');
+      };
+    }
   } catch (e) {
     hint('二维码已失效或被损坏，请通过其他方式联系车主');
   }
