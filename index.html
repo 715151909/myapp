@@ -25,6 +25,10 @@
               font-family:inherit; cursor:pointer; -webkit-appearance:none; appearance:none; }
   .btn[hidden] { display:none; }
   .hint.ok { color:#07c160; }
+  #msg { width:100%; margin-top:14px; padding:10px 12px; resize:none;
+         border:1.5px solid #d0d3d9; border-radius:12px;
+         font-size:15px; font-family:inherit; height:72px; }
+  #msg:focus { outline:none; border-color:#07c160; }
   .wx { margin-top:24px; border-top:1px dashed #e5e6eb; padding-top:16px; }
   .wx img { width:160px; height:160px; margin-top:8px; }
   .wx p { font-size:13px; color:#8a8f99; }
@@ -36,6 +40,7 @@
   <div class="label">请车主挪车 · 车牌</div>
   <div class="plate" id="plate">—</div>
   <div class="note" id="note"></div>
+  <textarea id="msg" placeholder="给车主留言（可选）：我在旁边等，5分钟内来挪" maxlength="50"></textarea>
   <div class="actions">
     <a class="btn call dead" id="call">一键呼叫车主</a>
     <a class="btn sms dead"  id="sms">发送短信提醒</a>
@@ -85,8 +90,14 @@
 
     $('call').href = 'tel:' + phone;
     const ios = /iPhone|iPad|iOS/.test(navigator.userAgent);
-    $('sms').href = 'sms:' + phone + (ios ? '&' : '?') + 'body=' +
-      encodeURIComponent('您的车（' + plate + '）影响了通行，请尽快挪车，谢谢！');
+    const fillSms = () => {
+      const extra = $('msg').value.trim();
+      $('sms').href = 'sms:' + phone + (ios ? '&' : '?') + 'body=' +
+        encodeURIComponent('您的车（' + plate + '）影响了通行，请尽快挪车，谢谢！' +
+          (extra ? '\n【留言】' + extra : ''));
+    };
+    fillSms();
+    $('msg').oninput = fillSms;
     $('note').textContent = info.note || '';
     $('call').classList.remove('dead');
     $('sms').classList.remove('dead');
@@ -97,9 +108,11 @@
       const push = $('push');
       push.hidden = false;
       push.onclick = () => {
+        const extra = $('msg').value.trim();
         const qp = new URLSearchParams({
           title: '挪车提醒 ' + plate,                    // ≤32字
-          desp:  plate + '\n\n有人扫码请求您挪车 ' +
+          desp:  plate + '\n\n' + (extra ? extra + '\n\n' : '') +
+                 '有人扫码请求您挪车 ' +
                  new Date().toTimeString().slice(0, 5),  // Markdown：两个回车=换行
           short: plate + ' 请求挪车',                    // 卡片摘要 ≤64字
           noip:  '1',                                   // 隐藏调用IP
